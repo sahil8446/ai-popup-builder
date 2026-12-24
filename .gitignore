@@ -1,0 +1,12 @@
+.env*
+.venv/
+node_modules/
+.next/
+popups.db
+__pycache__/
+backend/check_gemini.py
+backend/test_groq.py
+backend/diagnose_groq.py
+backend/check_gemini.py
+backend/test_groq.py
+backend/diagnose_groq.py

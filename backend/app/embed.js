@@ -1,0 +1,77 @@
+(function () {
+  const script = document.currentScript;
+  const id = script.dataset.popup;
+  const api = new URL(script.src).origin + "/api/popups/" + encodeURIComponent(id);
+  const delay = Number(script.dataset.delay ?? 3) * 1000;
+  const days = Number(script.dataset.days ?? 7);
+  const key = "popup-studio-hide-" + id;
+
+  const read = () => { try { return Number(localStorage.getItem(key)); } catch { return 0; } };
+  const hide = (n) => { try { localStorage.setItem(key, Date.now() + n * 864e5); } catch {} };
+  if (Date.now() < read()) return;
+
+  async function show() {
+    const response = await fetch(api);
+    if (!response.ok) return;
+    const config = await response.json();
+
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" }); // isolates styles from the site
+    root.innerHTML = `<style>
+      .back{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);font-family:Arial,sans-serif}
+      .card{position:relative;box-sizing:border-box;width:min(420px,calc(100% - 32px));max-height:90vh;overflow:auto;padding:32px;border-radius:12px;text-align:center;color:#17201c}
+      input[type=email],.go{box-sizing:border-box;width:100%;padding:12px;margin-top:10px;border-radius:6px;border:1px solid #ddd}
+      .go{border:0;color:#fff;cursor:pointer}
+      label{display:block;margin-top:10px;font-size:12px}
+      .x{position:absolute;top:10px;right:12px;border:0;background:none;font-size:22px;cursor:pointer}
+    </style>
+    <div class="back"><div class="card" role="dialog" aria-modal="true">
+      <button class="x" aria-label="Close popup">&times;</button>
+      <h2></h2><p class="body"></p><p class="offer"></p>
+      <form>
+        <input type="email" required placeholder="Enter your email address" aria-label="Email">
+        <label><input type="checkbox" required> I agree to receive marketing emails.</label>
+        <button class="go" type="submit"></button>
+      </form>
+      <p role="status"></p>
+    </div></div>`;
+    const $ = (s) => root.querySelector(s);
+    $(".card").style.background = config.popupBg;
+    $(".go").style.background = config.buttonBg;
+    $("h2").textContent = config.headline;
+    $(".body").textContent = config.body;
+    $(".offer").textContent = config.incentive;
+    $(".go").textContent = config.cta;
+
+    const onKey = (e) => e.key === "Escape" && close();
+    function close() {
+      host.remove();
+      document.removeEventListener("keydown", onKey);
+    }
+    $(".x").onclick = close;
+    document.addEventListener("keydown", onKey);
+
+    $("form").onsubmit = async (e) => {
+      e.preventDefault();
+      $(".go").disabled = true;
+      try {
+        const sent = await fetch(api + "/subscribers", {
+          method: "POST",
+          body: JSON.stringify({ email: $("input[type=email]").value, consent: true }),
+        });
+        if (!sent.ok) throw new Error();
+        hide(3650);
+        $("form").remove();
+        $("[role=status]").textContent = "Thanks, you're subscribed.";
+      } catch {
+        $(".go").disabled = false;
+        $("[role=status]").textContent = "Could not subscribe. Please try again.";
+      }
+    };
+
+    hide(days); // frequency cap starts when the popup is shown
+    document.body.appendChild(host);
+  }
+
+  setTimeout(show, delay);
+})();
