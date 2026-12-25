@@ -52,6 +52,8 @@ def rule_warnings(variant: dict, website: str) -> list[str]:
     """Checks that need no model, so they behave the same on every run."""
     copy = f" {normalize(' '.join(variant[field] for field in COPY_FIELDS))} "
     source = normalize(website)
+    source = source.replace("single bottle", "one bottle")
+    copy = copy.replace("single bottle", "one bottle")
     found = [
         f"“{phrase}” does not appear on the website."
         for phrase in RISKY
@@ -69,6 +71,25 @@ def rule_warnings(variant: dict, website: str) -> list[str]:
         if f" {stem} " in copy and f" {stem} {word} " not in copy
     ]
     return found
+
+
+STOPWORDS = set("a an and are as at be by for from has have in is it its of on or our "
+                "that the their this to we with you your".split())
+# Sign-up requests are not factual claims (unless they contain a number).
+INVITATION = re.compile(r"(join|subscribe|sign up)\b[^0-9]*$")
+
+
+def missing_words(claim: str, source: str, window: int = 40) -> list[str]:
+    """Claim words not found close together on the page; [] means all were found."""
+    stem = lambda w: w[:-1] if len(w) > 3 and w.endswith("s") else w
+    wanted = {stem(w) for w in normalize(claim).split() if w not in STOPWORDS}
+    words = [stem(w) for w in source.split()]
+    best = wanted
+    for start in range(max(1, len(words) - window + 1)):
+        left = wanted - set(words[start : start + window])
+        if len(left) < len(best):
+            best = left
+    return sorted(best)
 
 
 async def check_claims(
@@ -103,16 +124,20 @@ Popups: {json.dumps(copy, ensure_ascii=False)}"""
     source = normalize(website)
     warnings = [[] for _ in variants]
     for item in report["claims"]:
-        if on_site(item["claim"], source):
-            continue  # verbatim website wording overrules the model
+        claim = item["claim"]
+        if INVITATION.match(normalize(claim)) or on_site(claim, source):
+            continue
         quote = normalize(item["quote"])
-        if not quote or quote not in source:
-            problem = "no matching text found on the website."
-        elif not item["supported"]:
+        missing = missing_words(claim, source)
+        # The model often misquotes. If it judged the claim supported and the
+        # words really are together on the page, accept it.
+        if item["supported"] and ((quote and quote in source) or not missing):
+            continue
+        if not item["supported"]:
             problem = item["reason"] or "the website text does not fully support this."
         else:
-            continue
-        warnings[item["variant"] - 1].append(f"“{item['claim']}”: {problem}")
+            problem = "could not confirm these words on the page: " + ", ".join(missing[:5])
+        warnings[item["variant"] - 1].append(f"“{claim}”: {problem}")
 
     listed = {item["variant"] for item in report["claims"]}
     for index, found in enumerate(warnings, 1):

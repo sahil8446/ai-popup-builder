@@ -48,3 +48,21 @@ def test_verbatim_wording_overrules_the_model():
         return {"claims": [claim(1, "Zero-Plastic Footprint", "", False)]}
 
     assert asyncio.run(check_claims(VARIANTS, "{}", fake, EVIDENCE))[0] == []
+
+
+def test_misquotes_and_invitations_are_not_flagged():
+    page = ("We curate result-driven solutions for pigmentation, acne, dry skin and "
+            "sensitive skin in ONE bottle. Buy 2 @ 799 Use Code: BUY799")
+
+    async def fake(*args, **kwargs):
+        return {"claims": [
+            claim(1, "Hyphen curates result-driven solutions for acne", "made up quote"),
+            claim(1, "Join our newsletter", "", False),
+            claim(1, "Buy 2 @ 799 with code BUY799", ""),
+            claim(2, "Hyphen solutions cure eczema", "made up quote"),
+        ]}
+
+    variants = [dict(headline="Single bottle", body="b", cta="c", incentive="")] * 3
+    one, two, _ = asyncio.run(check_claims(variants, "Hyphen", fake, page))
+    assert one == []
+    assert len(two) == 1 and "eczema" in two[0]
