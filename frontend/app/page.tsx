@@ -55,6 +55,7 @@ export default function Home() {
   const [restored, setRestored] = useState(false);
   const [trigger, setTrigger] = useState("delay");
   const [stats, setStats] = useState("");
+  const [abIndex, setAbIndex] = useState(-1);
   const [saveStatus, setSaveStatus] = useState("");
 
   const [embedCode, setEmbedCode] = useState("");
@@ -144,6 +145,7 @@ export default function Home() {
 
       setResult(data);
       setDrafts({});
+      setAbIndex(-1);
       selectConcept(0);
     } catch (err) {
       setError(
@@ -186,6 +188,17 @@ export default function Home() {
   // One live popup per project: publishing again updates the same snippet.
   async function generateEmbedCode() {
     if (!popup) return;
+    const other = abIndex !== selected ? result?.variants[abIndex] : undefined;
+    const variantB = other && {
+      ...(drafts[abIndex] ?? {
+        headline: other.headline,
+        body: other.body,
+        cta: other.cta,
+        popupBg: "#ffffff",
+        buttonBg: "#204c3b",
+      }),
+      incentive: other.incentive || "",
+    };
     setError("");
     try {
       const live = JSON.parse(localStorage.getItem(LIVE_KEY) || "null");
@@ -198,7 +211,7 @@ export default function Home() {
             Authorization: `Bearer ${localStorage.getItem("popup-studio-token")}`,
             ...(live ? { "X-Owner-Key": live.key } : {}),
           },
-          body: JSON.stringify({ ...editedContent, incentive: popup.incentive || "" }),
+          body: JSON.stringify({ ...editedContent, incentive: popup.incentive || "", variant_b: variantB || null }),
         }
       );
       if (response.status === 401) {
@@ -555,6 +568,25 @@ export default function Home() {
                   popup design.
                 </p>
 
+                <label>
+                  A/B test against
+                  <select
+                    value={abIndex === selected ? -1 : abIndex}
+                    onChange={(e) => {
+                      setAbIndex(Number(e.target.value));
+                      setEmbedCode("");
+                    }}
+                  >
+                    <option value={-1}>No test</option>
+                    {result?.variants.map((_, index) =>
+                      index === selected ? null : (
+                        <option key={index} value={index}>
+                          Concept {index + 1}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </label>
                 <label>
                   Show the popup
                   <select

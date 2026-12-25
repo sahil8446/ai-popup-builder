@@ -10,6 +10,7 @@ import secrets
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
+from math import sqrt
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -30,13 +31,17 @@ router = APIRouter()
 router.include_router(auth_router)
 
 
-class PublishedPopup(BaseModel):
+class Design(BaseModel):
     headline: str = Field(min_length=1, max_length=80)
     body: str = Field(min_length=1, max_length=220)
     cta: str = Field(min_length=1, max_length=32)
     incentive: str = Field(default="", max_length=100)
     popupBg: str = Field(pattern=COLOR)
     buttonBg: str = Field(pattern=COLOR)
+
+
+class PublishedPopup(Design):
+    variant_b: Design | None = None  # set to run an A/B test
 
 
 TABLES = (
@@ -108,6 +113,7 @@ async def subscribe(popup_id: str, request: Request, tasks: BackgroundTasks):
         data = json.loads(await request.body())
         email = data["email"].strip().lower()
         consent = data["consent"] is True
+        variant = data.get("variant")
     except (ValueError, KeyError, TypeError, AttributeError):
         email, consent = "", False
     if not consent or len(email) > 254 or not EMAIL.fullmatch(email):
@@ -115,7 +121,7 @@ async def subscribe(popup_id: str, request: Request, tasks: BackgroundTasks):
     added = query("INSERT INTO subscribers VALUES(?,?,?) ON CONFLICT DO NOTHING RETURNING email",
                   popup_id, email, datetime.now(timezone.utc).isoformat())
     if added:  # repeat submissions never send another email
-        record(popup_id, "signup")
+        record(popup_id, "signup", variant)
         link = urlencode({"p": popup_id, "e": email, "t": token(owner_key, email)})
         tasks.add_task(send_welcome, email, f"/unsubscribe?{link}")
     return JSONResponse({"ok": True}, headers=PUBLIC)
@@ -161,7 +167,9 @@ def unsubscribe(p: str, e: str, t: str):
     return "<p>You have been unsubscribed.</p>"
 
 
-def record(popup_id: str, kind: str):
+def record(popup_id: str, kind: str, variant: str | None = None):
+    if variant in ("a", "b"):  # A/B results are stored as "view:a", "signup:b", ...
+        kind = f"{kind}:{variant}"
     query("INSERT INTO events VALUES(?,?,?)", popup_id, kind, datetime.now(timezone.utc).isoformat())
 
 
@@ -169,12 +177,13 @@ def record(popup_id: str, kind: str):
 async def track(popup_id: str, request: Request):
     find(popup_id)
     try:
-        kind = json.loads(await request.body())["kind"]
+        data = json.loads(await request.body())
+        kind, variant = data["kind"], data.get("variant")
     except (ValueError, KeyError, TypeError):
-        kind = None
+        kind = variant = None
     if kind not in ("view", "dismiss"):  # signups are only recorded by the server
         raise HTTPException(422, "Unknown event.", headers=PUBLIC)
-    record(popup_id, kind)
+    record(popup_id, kind, variant)
     return JSONResponse({"ok": True}, headers=PUBLIC)
 
 
@@ -182,13 +191,31 @@ async def track(popup_id: str, request: Request):
 def stats(popup_id: str, x_owner_key: str = Header()):
     check_owner(popup_id, x_owner_key)
     counts = dict(query("SELECT kind, COUNT(*) FROM events WHERE popup_id=? GROUP BY kind", popup_id))
-    views, signups = counts.get("view", 0), counts.get("signup", 0)
-    return {
-        "views": views,
-        "signups": signups,
-        "dismissals": counts.get("dismiss", 0),
-        "conversion": round(100 * signups / views, 1) if views else 0,
-    }
+
+    def total(kind):
+        return sum(n for name, n in counts.items() if name.split(":")[0] == kind)
+
+    def summary(views, signups):
+        rate = round(100 * signups / views, 1) if views else 0
+        return {"views": views, "signups": signups, "conversion": rate}
+
+    result = {**summary(total("view"), total("signup")), "dismissals": total("dismiss")}
+    if json.loads(find(popup_id)[1]).get("variant_b"):
+        a, b = (summary(counts.get(f"view:{v}", 0), counts.get(f"signup:{v}", 0)) for v in "ab")
+        result["ab"] = {"a": a, "b": b, "verdict": verdict(a, b)}
+    return result
+
+
+def verdict(a: dict, b: dict, needed: int = 100) -> str:
+    """Two-proportion z-test at the 95% level."""
+    if min(a["views"], b["views"]) < needed:
+        return f"Not enough data yet: each version needs {needed} views."
+    pooled = (a["signups"] + b["signups"]) / (a["views"] + b["views"])
+    error = sqrt(max(pooled * (1 - pooled), 0) * (1 / a["views"] + 1 / b["views"]))
+    rate_a, rate_b = a["signups"] / a["views"], b["signups"] / b["views"]
+    if error == 0 or abs(rate_a - rate_b) / error < 1.96:
+        return "No clear winner: the difference could be chance."
+    return f"Version {'A' if rate_a > rate_b else 'B'} is likely better."
 
 
 def claim_popup(popup_id: str, email: str):

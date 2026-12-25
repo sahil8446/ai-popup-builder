@@ -6,7 +6,10 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 const TOKEN = "popup-studio-token";
 const LIVE = "popup-studio-live";
 
+type Version = { views: number; signups: number; conversion: number };
+
 type Popup = {
+  ab?: { a: Version; b: Version; verdict: string };
   id: string;
   key: string;
   headline: string;
@@ -127,6 +130,18 @@ export default function Dashboard() {
             Views: {popup.views} · Signups: {popup.signups} · Closed: {popup.dismissals} ·
             Conversion: {popup.conversion}%
           </p>
+          {popup.ab && (
+            <div>
+              <b>A/B test</b>
+              {(["a", "b"] as const).map((name) => (
+                <p key={name}>
+                  {name.toUpperCase()}: {popup.ab![name].signups} signups from{" "}
+                  {popup.ab![name].views} views ({popup.ab![name].conversion}%)
+                </p>
+              ))}
+              <p>{popup.ab.verdict}</p>
+            </div>
+          )}
           <button className="secondary-button" onClick={() => choose(popup)}>
             Replace from editor
           </button>
@@ -135,4 +150,4 @@ export default function Dashboard() {
       ))}
     </main>
   );
-}   
+}

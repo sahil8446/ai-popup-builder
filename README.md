@@ -15,6 +15,10 @@ Enter a website URL and get three email-capture popup concepts written from that
 - One-line embed script with delay and frequency limit
 - Subscriber storage, CSV export, welcome email and unsubscribe link
 - Warnings for claims the website text may not support
+- Accounts and a dashboard for managing several popups
+- Views, signups, closes and conversion rate per popup
+- Delay, scroll and exit-intent triggers
+- A/B testing with a significance check
 
 ## Architecture
 
@@ -63,6 +67,8 @@ npm run dev
 |---|---|
 | `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY` | At least one is required |
 | `BREVO_API_KEY`, `SENDER_EMAIL`, `PUBLIC_URL` | Welcome email (optional) |
+| `SECRET_KEY` | Signs login tokens |
+| `ALLOW_SIGNUP` | Set to `false` to close registration |
 | `FRONTEND_ORIGIN` | Allowed frontend address |
 | `DATABASE_URL` | Postgres; set as a real environment variable. SQLite is used if unset |
 
@@ -77,7 +83,8 @@ python -m pytest tests -q
 
 ## Known limitations
 
-- No user accounts. The key that manages a published popup is stored in your browser.
+- No password reset or email verification. Generating popups does not require login.
+- A/B views are counted per display, not per unique visitor, and checking results repeatedly raises the chance of a false winner.
 - Content loaded by JavaScript may not be read, and navigation and footer text are skipped.
 - Claim warnings can miss problems or flag true statements. Accuracy has not been measured yet.
 - Rate limits are held in memory and reset when the server restarts.
