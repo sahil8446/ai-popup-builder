@@ -4,16 +4,28 @@ import hmac
 import os
 import secrets
 import time
+from urllib.parse import quote
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Header, HTTPException
 from pydantic import BaseModel, Field
+
+from .limits import allow
+from .mailer import send_reset
 
 SECRET = os.getenv("SECRET_KEY") or secrets.token_hex(32)  # set it, or restarts log everyone out
 router = APIRouter()
 
 
-class Credentials(BaseModel):
+class Email(BaseModel):
     email: str = Field(max_length=254, pattern=r"^[^@\s|]+@[^@\s|]+\.[^@\s|]+$")
+
+
+class Credentials(Email):
+    password: str = Field(min_length=8, max_length=128)
+
+
+class NewPassword(BaseModel):
+    token: str = Field(max_length=400)
     password: str = Field(min_length=8, max_length=128)
 
 
@@ -64,3 +76,40 @@ def login(data: Credentials):
     if not hmac.compare_digest(_hash(data.password, salt), stored):
         raise HTTPException(401, "Wrong email or password.")
     return _token(data.email.lower())
+
+
+def _reset_signature(email: str, expires: str, stored: str) -> str:
+    # Signing the current password hash makes the link stop working once it is used.
+    return _sign(f"reset|{email}|{expires}|{stored}")
+
+
+@router.post("/api/auth/forgot")
+def forgot(data: Email, tasks: BackgroundTasks):
+    from .popups import query
+
+    email = data.email.lower()
+    rows = query("SELECT hash FROM users WHERE email=?", email)
+    if rows and allow(f"reset:{email}", 3, 3600):
+        expires = str(int(time.time()) + 30 * 60)
+        token = f"{email}|{expires}|{_reset_signature(email, expires, rows[0][0])}"
+        tasks.add_task(send_reset, email, quote(token))
+    # Same reply either way, so this cannot be used to find registered emails.
+    return {"message": "If that account exists, a reset link has been sent."}
+
+
+@router.post("/api/auth/reset")
+def reset(data: NewPassword):
+    from .popups import query
+
+    try:
+        email, expires, signature = data.token.split("|")
+        rows = query("SELECT hash FROM users WHERE email=?", email)
+        valid = bool(rows) and int(expires) > time.time() and hmac.compare_digest(
+            _reset_signature(email, expires, rows[0][0]).encode(), signature.encode())
+    except ValueError:
+        valid = False
+    if not valid:
+        raise HTTPException(400, "This reset link is invalid or has expired.")
+    salt = secrets.token_hex(16)
+    query("UPDATE users SET salt=?, hash=? WHERE email=?", salt, _hash(data.password, salt), email)
+    return _token(email)
