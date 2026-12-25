@@ -107,6 +107,7 @@ export default function Home() {
   function startOver() {
     if (!confirm("Clear the current popups and your edits?")) return;
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(LIVE_KEY); // the next publish gets its own snippet
     window.location.reload();
   }
 
@@ -143,6 +144,11 @@ export default function Home() {
             : "Please check your inputs and try again.");
       }
 
+      // A different website must not overwrite the popup published for the last one.
+      if (result && result.brand.website_url !== data.brand.website_url) {
+        localStorage.removeItem(LIVE_KEY);
+        setStats("");
+      }
       setResult(data);
       setDrafts({});
       setAbIndex(-1);
