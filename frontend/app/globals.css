@@ -708,3 +708,46 @@ footer span {
   font-size: 10px;
   line-height: 1.5;
 }
+
+/* Preview: device width and popup position */
+
+.mock-browser.mobile {
+  max-width: 270px;
+  margin: auto;
+}
+
+.mobile .mock-content {
+  min-height: 460px;
+}
+
+.mobile .mock-lines {
+  width: 70%;
+}
+
+.mobile .popup-card {
+  width: calc(100% - 24px);
+}
+
+.mock-content.corner {
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 40px 10px 10px;
+}
+
+.mock-content.corner .popup-card {
+  width: 52%;
+}
+
+.mock-content.bottom {
+  align-items: flex-end;
+  padding: 40px 0 0;
+}
+
+.mock-content.bottom .popup-card {
+  width: 100%;
+  border-radius: 8px 8px 0 0;
+}
+
+.mobile .mock-content.corner .popup-card {
+  width: calc(100% - 4px);
+}

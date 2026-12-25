@@ -29,6 +29,7 @@ type PopupConfig = {
   cta: string;
   popupBg: string;
   buttonBg: string;
+  layout?: string;
 };
 
 type Draft = PopupConfig;
@@ -54,6 +55,7 @@ export default function Home() {
   const [drafts, setDrafts] = useState<Record<number, Draft>>({});
   const [restored, setRestored] = useState(false);
   const [trigger, setTrigger] = useState("delay");
+  const [device, setDevice] = useState("desktop");
   const [stats, setStats] = useState("");
   const [abIndex, setAbIndex] = useState(-1);
   const [saveStatus, setSaveStatus] = useState("");
@@ -70,7 +72,7 @@ export default function Home() {
     popupBg: "#ffffff",
     buttonBg: "#204c3b",
   };
-  const { popupBg, buttonBg } = editedContent;
+  const { popupBg, buttonBg, layout = "center" } = editedContent;
 
   // Restore the last project after a refresh.
   useEffect(() => {
@@ -476,6 +478,17 @@ export default function Home() {
                   </div>
                 </div>
 
+                <label htmlFor="layout">Position</label>
+                <select
+                  id="layout"
+                  value={layout}
+                  onChange={(e) => updateContent("layout", e.target.value)}
+                >
+                  <option value="center">Center</option>
+                  <option value="corner">Bottom right corner</option>
+                  <option value="bottom">Bottom bar</option>
+                </select>
+
                 <div className="editor-actions">
                   <button
                     type="button"
@@ -499,8 +512,22 @@ export default function Home() {
                 )}
               </div>
 
+              <div className="tabs">
+                {["desktop", "mobile"].map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    className={device === name ? "tab active" : "tab"}
+                    aria-pressed={device === name}
+                    onClick={() => setDevice(name)}
+                  >
+                    {name === "desktop" ? "Desktop" : "Mobile"}
+                  </button>
+                ))}
+              </div>
+
               <div className="popup-stage">
-                <div className="mock-browser">
+                <div className={`mock-browser ${device}`}>
                   <div className="browser-bar">
                     <i />
                     <i />
@@ -508,7 +535,7 @@ export default function Home() {
                     <span>{result?.brand.title || "Your website"}</span>
                   </div>
 
-                  <div className="mock-content">
+                  <div className={`mock-content ${layout}`}>
                     <div className="mock-lines">
                       <b />
                       <i />

@@ -12,6 +12,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from math import sqrt
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, Response
@@ -38,6 +39,7 @@ class Design(BaseModel):
     incentive: str = Field(default="", max_length=100)
     popupBg: str = Field(pattern=COLOR)
     buttonBg: str = Field(pattern=COLOR)
+    layout: Literal["center", "corner", "bottom"] = "center"
 
 
 class PublishedPopup(Design):

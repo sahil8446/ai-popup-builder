@@ -36,6 +36,12 @@
       input[type=email],.go{box-sizing:border-box;width:100%;padding:12px;margin-top:10px;border-radius:6px;border:1px solid #ddd}
       .go{border:0;color:#fff;cursor:pointer}
       label{display:block;margin-top:10px;font-size:12px}
+      .corner,.bottom{background:none;pointer-events:none}
+      .corner .card,.bottom .card{pointer-events:auto;box-shadow:0 8px 32px rgba(0,0,0,.25)}
+      .corner{align-items:flex-end;justify-content:flex-end;padding:16px 0}
+      .corner .card{width:min(360px,calc(100% - 32px));margin-right:16px;padding:24px}
+      .bottom{align-items:flex-end}
+      .bottom .card{width:min(640px,100%);border-radius:12px 12px 0 0;padding:24px}
       .x{position:absolute;top:10px;right:12px;border:0;background:none;font-size:22px;cursor:pointer}
     </style>
     <div class="back"><div class="card" role="dialog" aria-modal="true">
@@ -49,6 +55,10 @@
       <p role="status"></p>
     </div></div>`;
     const $ = (s) => root.querySelector(s);
+    if (config.layout === "corner" || config.layout === "bottom") {
+      $(".back").classList.add(config.layout);
+      $(".card").setAttribute("aria-modal", "false"); // the page stays usable
+    }
     $(".card").style.background = config.popupBg;
     $(".go").style.background = config.buttonBg;
     $("h2").textContent = config.headline;
