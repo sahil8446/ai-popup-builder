@@ -53,6 +53,8 @@ export default function Home() {
   // Edits are kept per concept, so switching tabs never loses them.
   const [drafts, setDrafts] = useState<Record<number, Draft>>({});
   const [restored, setRestored] = useState(false);
+  const [trigger, setTrigger] = useState("delay");
+  const [stats, setStats] = useState("");
   const [saveStatus, setSaveStatus] = useState("");
 
   const [embedCode, setEmbedCode] = useState("");
@@ -101,7 +103,7 @@ export default function Home() {
     }
   }, [restored, result, drafts, selected, url, goal, audience]);
 
-    function startOver() {
+  function startOver() {
     if (!confirm("Clear the current popups and your edits?")) return;
     localStorage.removeItem(STORAGE_KEY);
     window.location.reload();
@@ -202,11 +204,28 @@ export default function Home() {
       const data = await response.json();
       localStorage.setItem(LIVE_KEY, JSON.stringify(data));
       setEmbedCode(
-        `<script src="${API_URL}/embed.js" data-popup="${data.id}" data-delay="3" data-days="7" async></script>`
+        `<script src="${API_URL}/embed.js" data-popup="${data.id}" data-trigger="${trigger}" data-delay="3" data-days="7" async></script>`
       );
       setCopied(false);
     } catch {
       setError("Could not publish the popup. Check the backend.");
+    }
+  }
+
+  async function loadStats() {
+    try {
+      const live = JSON.parse(localStorage.getItem(LIVE_KEY) || "null");
+      const response = await fetch(`${API_URL}/api/popups/${live.id}/stats`, {
+        headers: { "X-Owner-Key": live.key },
+      });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      setStats(
+        `Views: ${data.views} · Signups: ${data.signups} · ` +
+          `Closed: ${data.dismissals} · Conversion: ${data.conversion}%`
+      );
+    } catch {
+      setStats("Could not load stats.");
     }
   }
 
@@ -328,13 +347,8 @@ export default function Home() {
             ✦ Your website is analyzed to create copy. Don’t submit
             private or login-only URLs.
           </p>
-
-                    {result && (
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={startOver}
-            >
+          {result && (
+            <button type="button" className="secondary-button" onClick={startOver}>
               Start over
             </button>
           )}
@@ -536,6 +550,20 @@ export default function Home() {
                   popup design.
                 </p>
 
+                <label>
+                  Show the popup
+                  <select
+                    value={trigger}
+                    onChange={(e) => {
+                      setTrigger(e.target.value);
+                      setEmbedCode("");
+                    }}
+                  >
+                    <option value="delay">After 3 seconds</option>
+                    <option value="scroll">At 50% scroll</option>
+                    <option value="exit">On exit intent (desktop)</option>
+                  </select>
+                </label>
                 <button
                   type="button"
                   className="save-button"
@@ -565,6 +593,10 @@ export default function Home() {
                       Paste this before the closing body tag of your page.
                       Publishing again updates the same popup.
                     </p>
+                    <button type="button" className="secondary-button" onClick={loadStats}>
+                      Show stats
+                    </button>
+                    {stats && <p>{stats}</p>}
                     <button
                       type="button"
                       className="secondary-button"

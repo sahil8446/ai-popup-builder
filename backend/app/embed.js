@@ -10,6 +10,10 @@
   const hide = (n) => { try { localStorage.setItem(key, Date.now() + n * 864e5); } catch {} };
   if (Date.now() < read()) return;
 
+  const track = (kind) =>
+    fetch(api + "/events", { method: "POST", body: JSON.stringify({ kind }), keepalive: true })
+      .catch(() => {});
+
   async function show() {
     const response = await fetch(api);
     if (!response.ok) return;
@@ -44,7 +48,9 @@
     $(".go").textContent = config.cta;
 
     const onKey = (e) => e.key === "Escape" && close();
+    let subscribed = false;
     function close() {
+      if (!subscribed) track("dismiss");
       host.remove();
       document.removeEventListener("keydown", onKey);
     }
@@ -60,6 +66,7 @@
           body: JSON.stringify({ email: $("input[type=email]").value, consent: true }),
         });
         if (!sent.ok) throw new Error();
+        subscribed = true;
         hide(3650);
         $("form").remove();
         $("[role=status]").textContent = "Thanks, you're subscribed.";
@@ -71,7 +78,28 @@
 
     hide(days); // frequency cap starts when the popup is shown
     document.body.appendChild(host);
+    track("view");
   }
 
-  setTimeout(show, delay);
+  const trigger = script.dataset.trigger || "delay";
+  if (trigger === "scroll") {
+    const target = Number(script.dataset.scroll ?? 50);
+    const onScroll = () => {
+      const page = document.documentElement;
+      if ((100 * (window.scrollY + window.innerHeight)) / page.scrollHeight < target) return;
+      window.removeEventListener("scroll", onScroll);
+      show();
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+  } else if (trigger === "exit") {
+    // Fires when the mouse leaves through the top. Touch screens have no equivalent.
+    const onLeave = (e) => {
+      if (e.relatedTarget || e.clientY > 0) return;
+      document.removeEventListener("mouseout", onLeave);
+      show();
+    };
+    document.addEventListener("mouseout", onLeave);
+  } else {
+    setTimeout(show, delay);
+  }
 })();

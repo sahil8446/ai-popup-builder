@@ -37,6 +37,7 @@ class PublishedPopup(BaseModel):
 
 
 TABLES = (
+    "CREATE TABLE IF NOT EXISTS events(popup_id TEXT, kind TEXT, at TEXT)",
     "CREATE TABLE IF NOT EXISTS popups(id TEXT PRIMARY KEY, owner_key TEXT, config TEXT)",
     "CREATE TABLE IF NOT EXISTS subscribers(popup_id TEXT, email TEXT, "
     "consented_at TEXT, UNIQUE(popup_id, email))",
@@ -106,6 +107,7 @@ async def subscribe(popup_id: str, request: Request, tasks: BackgroundTasks):
     added = query("INSERT INTO subscribers VALUES(?,?,?) ON CONFLICT DO NOTHING RETURNING email",
                   popup_id, email, datetime.now(timezone.utc).isoformat())
     if added:  # repeat submissions never send another email
+        record(popup_id, "signup")
         link = urlencode({"p": popup_id, "e": email, "t": token(owner_key, email)})
         tasks.add_task(send_welcome, email, f"/unsubscribe?{link}")
     return JSONResponse({"ok": True}, headers=PUBLIC)
@@ -149,3 +151,33 @@ def unsubscribe(p: str, e: str, t: str):
     check_token(p, e, t)
     query("DELETE FROM subscribers WHERE popup_id=? AND email=?", p, e)
     return "<p>You have been unsubscribed.</p>"
+
+
+def record(popup_id: str, kind: str):
+    query("INSERT INTO events VALUES(?,?,?)", popup_id, kind, datetime.now(timezone.utc).isoformat())
+
+
+@router.post("/api/popups/{popup_id}/events")
+async def track(popup_id: str, request: Request):
+    find(popup_id)
+    try:
+        kind = json.loads(await request.body())["kind"]
+    except (ValueError, KeyError, TypeError):
+        kind = None
+    if kind not in ("view", "dismiss"):  # signups are only recorded by the server
+        raise HTTPException(422, "Unknown event.", headers=PUBLIC)
+    record(popup_id, kind)
+    return JSONResponse({"ok": True}, headers=PUBLIC)
+
+
+@router.get("/api/popups/{popup_id}/stats")
+def stats(popup_id: str, x_owner_key: str = Header()):
+    check_owner(popup_id, x_owner_key)
+    counts = dict(query("SELECT kind, COUNT(*) FROM events WHERE popup_id=? GROUP BY kind", popup_id))
+    views, signups = counts.get("view", 0), counts.get("signup", 0)
+    return {
+        "views": views,
+        "signups": signups,
+        "dismissals": counts.get("dismiss", 0),
+        "conversion": round(100 * signups / views, 1) if views else 0,
+    }
