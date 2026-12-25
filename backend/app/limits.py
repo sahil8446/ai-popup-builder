@@ -26,6 +26,8 @@ async def rate_limit(request: Request, call_next):
         if request.url.path == "/api/generate":
             # The global cap protects LLM quota even if callers change IPs.
             ok = allow(f"gen:{ip}", 5) and allow("gen:all", 30, 3600)
+        elif request.url.path.startswith("/api/auth/"):
+            ok = allow(f"auth:{ip}", 10)  # slows password guessing
         elif request.url.path.endswith("/events"):
             ok = allow(f"event:{ip}", 100)
         else:

@@ -13,10 +13,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
+from .auth import current_user
+from .auth import router as auth_router
 from .mailer import send_welcome
 
 DB_PATH = Path(__file__).resolve().parent.parent / "popups.db"
@@ -25,6 +27,7 @@ EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 COLOR = r"^#[0-9a-fA-F]{6}$"
 PUBLIC = {"Access-Control-Allow-Origin": "*"}  # only for the two embed routes
 router = APIRouter()
+router.include_router(auth_router)
 
 
 class PublishedPopup(BaseModel):
@@ -37,6 +40,8 @@ class PublishedPopup(BaseModel):
 
 
 TABLES = (
+    "CREATE TABLE IF NOT EXISTS users(email TEXT PRIMARY KEY, salt TEXT, hash TEXT)",
+    "CREATE TABLE IF NOT EXISTS ownership(popup_id TEXT PRIMARY KEY, email TEXT)",
     "CREATE TABLE IF NOT EXISTS events(popup_id TEXT, kind TEXT, at TEXT)",
     "CREATE TABLE IF NOT EXISTS popups(id TEXT PRIMARY KEY, owner_key TEXT, config TEXT)",
     "CREATE TABLE IF NOT EXISTS subscribers(popup_id TEXT, email TEXT, "
@@ -74,15 +79,18 @@ def check_owner(popup_id: str, key: str):
 
 
 @router.post("/api/popups")
-def publish(popup: PublishedPopup):
+def publish(popup: PublishedPopup, user: str = Depends(current_user)):
     popup_id, key = secrets.token_urlsafe(8), secrets.token_urlsafe(24)
     query("INSERT INTO popups VALUES(?,?,?)", popup_id, key, popup.model_dump_json())
+    claim_popup(popup_id, user)
     return {"id": popup_id, "key": key}
 
 
 @router.post("/api/popups/{popup_id}")
-def update(popup_id: str, popup: PublishedPopup, x_owner_key: str = Header()):
+def update(popup_id: str, popup: PublishedPopup, x_owner_key: str = Header(),
+           user: str = Depends(current_user)):
     check_owner(popup_id, x_owner_key)
+    claim_popup(popup_id, user)  # adopts popups published before accounts existed
     query("UPDATE popups SET config=? WHERE id=?", popup.model_dump_json(), popup_id)
     return {"id": popup_id, "key": x_owner_key}
 
@@ -181,3 +189,27 @@ def stats(popup_id: str, x_owner_key: str = Header()):
         "dismissals": counts.get("dismiss", 0),
         "conversion": round(100 * signups / views, 1) if views else 0,
     }
+
+
+def claim_popup(popup_id: str, email: str):
+    query("INSERT INTO ownership VALUES(?,?) ON CONFLICT DO NOTHING", popup_id, email)
+
+
+@router.get("/api/my/popups")
+def my_popups(user: str = Depends(current_user)):
+    rows = query("SELECT p.id, p.owner_key, p.config FROM popups p "
+                 "JOIN ownership o ON o.popup_id = p.id WHERE o.email=?", user)
+    return [
+        {"id": i, "key": key, "headline": json.loads(config)["headline"], **stats(i, key)}
+        for i, key, config in rows
+    ]
+
+
+@router.post("/api/popups/{popup_id}/delete")
+def delete(popup_id: str, user: str = Depends(current_user)):
+    if not query("SELECT 1 FROM ownership WHERE popup_id=? AND email=?", popup_id, user):
+        raise HTTPException(404, "Popup not found.")
+    for table, column in (("subscribers", "popup_id"), ("events", "popup_id"),
+                          ("ownership", "popup_id"), ("popups", "id")):
+        query(f"DELETE FROM {table} WHERE {column}=?", popup_id)
+    return {"ok": True}

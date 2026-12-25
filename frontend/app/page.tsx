@@ -195,11 +195,16 @@ export default function Home() {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
+            Authorization: `Bearer ${localStorage.getItem("popup-studio-token")}`,
             ...(live ? { "X-Owner-Key": live.key } : {}),
           },
           body: JSON.stringify({ ...editedContent, incentive: popup.incentive || "" }),
         }
       );
+      if (response.status === 401) {
+        setError("Log in on the dashboard first, then publish.");
+        return;
+      }
       if (!response.ok) throw new Error();
       const data = await response.json();
       localStorage.setItem(LIVE_KEY, JSON.stringify(data));
@@ -564,6 +569,12 @@ export default function Home() {
                     <option value="exit">On exit intent (desktop)</option>
                   </select>
                 </label>
+                <p>
+                  <a href="/dashboard" target="_blank" rel="noreferrer">
+                    Log in / open dashboard
+                  </a>
+                </p>
+                {error && <p className="error">{error}</p>}
                 <button
                   type="button"
                   className="save-button"

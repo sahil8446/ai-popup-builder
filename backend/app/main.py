@@ -25,7 +25,7 @@ app.add_middleware(
     allow_origins=[settings.frontend_origin],
     allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type", "X-Owner-Key"],
+    allow_headers=["Content-Type", "X-Owner-Key", "Authorization"],
 )
 app.include_router(popups_router)
 
