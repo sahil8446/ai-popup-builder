@@ -66,6 +66,8 @@ async def analyze_website(url: str) -> dict[str, str]:
     description = meta.get("content", "").strip() if meta else ""
     main = soup.find("main") or soup.body or soup
     page_text = " ".join(main.stripped_strings)
+    if len(page_text) < 1500 and soup.body:
+        page_text = " ".join(soup.body.stripped_strings)
     return {
         "title": title[:180],
         "description": description[:400],
