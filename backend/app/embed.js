@@ -8,7 +8,8 @@
 
   const read = () => { try { return Number(localStorage.getItem(key)); } catch { return 0; } };
   const hide = (n) => { try { localStorage.setItem(key, Date.now() + n * 864e5); } catch {} };
-  if (Date.now() < read()) return;
+  const testing = script.dataset.test === "true"; // demo page: always show
+  if (!testing && Date.now() < read()) return;
 
   let variant; // "a" or "b" while an A/B test is running
   const track = (kind) =>
@@ -21,7 +22,7 @@
     let config = await response.json();
     if (config.variant_b) {
       const slot = "popup-studio-ab-" + id; // the same visitor keeps the same version
-      try { variant = localStorage.getItem(slot); } catch {}
+      try { if (!testing) variant = localStorage.getItem(slot); } catch {}
       if (variant !== "a" && variant !== "b") variant = Math.random() < 0.5 ? "a" : "b";
       try { localStorage.setItem(slot, variant); } catch {}
       if (variant === "b") config = config.variant_b;

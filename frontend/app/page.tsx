@@ -632,6 +632,16 @@ export default function Home() {
                       <code>{embedCode}</code>
                     </pre>
 
+                    <p>
+                      <a
+                        className="secondary-button"
+                        href={`${API_URL}/demo/${embedCode.match(/data-popup="([^"]+)"/)?.[1]}?trigger=${trigger}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Test popup ↗
+                      </a>
+                    </p>
                     <p className="embed-note">
                       Paste this before the closing body tag of your page.
                       Publishing again updates the same popup.

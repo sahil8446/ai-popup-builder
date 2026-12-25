@@ -142,6 +142,14 @@ export default function Dashboard() {
               <p>{popup.ab.verdict}</p>
             </div>
           )}
+          <a
+            className="secondary-button"
+            href={`${API_URL}/demo/${popup.id}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Test popup ↗
+          </a>
           <button className="secondary-button" onClick={() => choose(popup)}>
             Replace from editor
           </button>

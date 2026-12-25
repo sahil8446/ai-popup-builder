@@ -240,3 +240,21 @@ def delete(popup_id: str, user: str = Depends(current_user)):
                           ("ownership", "popup_id"), ("popups", "id")):
         query(f"DELETE FROM {table} WHERE {column}=?", popup_id)
     return {"ok": True}
+
+
+@router.get("/demo/{popup_id}", response_class=HTMLResponse)
+def demo(popup_id: str, trigger: str = "delay"):
+    find(popup_id)  # 404 for unknown ids, so only real ids reach the HTML
+    trigger = trigger if trigger in ("delay", "scroll", "exit") else "delay"
+    hint = {"delay": "The popup opens after a second.",
+            "scroll": "Scroll down to open the popup.",
+            "exit": "Move your mouse out through the top of the page."}[trigger]
+    return f"""<!doctype html><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Popup test page</title>
+<body style="font-family:Arial,sans-serif;margin:40px;min-height:250vh">
+<h1>Popup test page</h1>
+<p>{hint} Refresh to see it again. Signups and views here count in your stats.</p>
+<script src="/embed.js" data-popup="{popup_id}" data-trigger="{trigger}"
+        data-delay="1" data-test="true"></script>
+</body>"""
