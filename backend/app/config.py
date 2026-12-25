@@ -1,4 +1,3 @@
-
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,6 +17,11 @@ class Settings(BaseSettings):
     # Provider selection
     ai_provider: str = "groq"
     fallback_providers: str = "gemini,openai"
+
+    # Welcome email (Brevo)
+    brevo_api_key: str = ""
+    sender_email: str = ""
+    public_url: str = ""  # backend address; Render provides it automatically
 
     frontend_origin: str = "http://localhost:3000"
 

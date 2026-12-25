@@ -1,5 +1,6 @@
 """Publishing and subscriber collection (SQLite for now)."""
 import csv
+import hashlib
 import hmac
 import io
 import json
@@ -10,10 +11,13 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlencode
 
-from fastapi import APIRouter, Header, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
+
+from .mailer import send_welcome
 
 DB_PATH = Path(__file__).resolve().parent.parent / "popups.db"
 DATABASE_URL = os.getenv("DATABASE_URL", "")  # Postgres in production
@@ -88,8 +92,8 @@ def read(popup_id: str):
 
 
 @router.post("/api/popups/{popup_id}/subscribers")
-async def subscribe(popup_id: str, request: Request):
-    find(popup_id)
+async def subscribe(popup_id: str, request: Request, tasks: BackgroundTasks):
+    owner_key = find(popup_id)[0]
     # Sent as text/plain so browsers skip the CORS preflight.
     try:
         data = json.loads(await request.body())
@@ -99,8 +103,11 @@ async def subscribe(popup_id: str, request: Request):
         email, consent = "", False
     if not consent or len(email) > 254 or not EMAIL.fullmatch(email):
         raise HTTPException(422, "A valid email and consent are required.", headers=PUBLIC)
-    query("INSERT INTO subscribers VALUES(?,?,?) ON CONFLICT DO NOTHING",
-          popup_id, email, datetime.now(timezone.utc).isoformat())
+    added = query("INSERT INTO subscribers VALUES(?,?,?) ON CONFLICT DO NOTHING RETURNING email",
+                  popup_id, email, datetime.now(timezone.utc).isoformat())
+    if added:  # repeat submissions never send another email
+        link = urlencode({"p": popup_id, "e": email, "t": token(owner_key, email)})
+        tasks.add_task(send_welcome, email, f"/unsubscribe?{link}")
     return JSONResponse({"ok": True}, headers=PUBLIC)
 
 
@@ -119,3 +126,26 @@ def export(popup_id: str, x_owner_key: str = Header()):
 @router.get("/embed.js")
 def embed():
     return FileResponse(Path(__file__).with_name("embed.js"), media_type="application/javascript")
+
+
+def token(owner_key: str, email: str) -> str:
+    return hmac.new(owner_key.encode(), email.encode(), hashlib.sha256).hexdigest()
+
+
+def check_token(p: str, e: str, t: str):
+    if not hmac.compare_digest(token(find(p)[0], e).encode(), t.encode()):
+        raise HTTPException(403, "Invalid unsubscribe link.")
+
+
+# GET only shows a button, so email scanners cannot unsubscribe people.
+@router.get("/unsubscribe", response_class=HTMLResponse)
+def unsubscribe_page(p: str, e: str, t: str):
+    check_token(p, e, t)
+    return '<form method="post"><button>Unsubscribe me</button></form>'
+
+
+@router.post("/unsubscribe", response_class=HTMLResponse)
+def unsubscribe(p: str, e: str, t: str):
+    check_token(p, e, t)
+    query("DELETE FROM subscribers WHERE popup_id=? AND email=?", p, e)
+    return "<p>You have been unsubscribed.</p>"

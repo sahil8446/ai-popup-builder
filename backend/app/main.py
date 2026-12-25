@@ -73,7 +73,7 @@ The CTA is an email signup button: it must not promise a product or purchase."""
             context={"evidence": evidence},
         )
 
-        warnings = await check_claims(popups["variants"], evidence, generate_json)
+        warnings = await check_claims(popups["variants"], evidence, generate_json, site["page_text"])
 
         return GenerateResponse(
             brand=BrandContext(

@@ -22,7 +22,7 @@ def test_grounding():
 
     one, two, three = asyncio.run(check_claims(VARIANTS, EVIDENCE, fake))
     assert one == []
-    assert len(two) == 3 and "pet-friendly" in two[0]
+    assert len(two) == 2 and "pet-friendly" in two[0]
     assert three == [NO_CLAIMS]
 
 
@@ -31,3 +31,20 @@ def test_checker_outage_is_visible():
         raise AllProvidersFailed("down")
 
     assert asyncio.run(check_claims(VARIANTS, EVIDENCE, fail)) == [[UNCHECKED]] * 3
+
+
+def test_rules_work_without_a_model():
+    async def fail(*args, **kwargs):
+        raise AllProvidersFailed("down")
+
+    bad = dict(headline="Zero-Plastic Packaging", body="Clinically proven.", cta="c", incentive="")
+    good = dict(headline="Zero plastic footprint", body="Vegan.", cta="c", incentive="")
+    one, two = asyncio.run(check_claims([bad, good], EVIDENCE, fail))
+    assert len(one) == 3 and two == [UNCHECKED]
+
+
+def test_verbatim_wording_overrules_the_model():
+    async def fake(*args, **kwargs):
+        return {"claims": [claim(1, "Zero-Plastic Footprint", "", False)]}
+
+    assert asyncio.run(check_claims(VARIANTS, "{}", fake, EVIDENCE))[0] == []
