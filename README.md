@@ -1,38 +1,84 @@
 # AI Popup Builder
 
-An AI-powered marketing popup generator for small businesses.
+Enter a website URL and get three email-capture popup concepts written from that site's content. Edit one, publish it with a single script tag, and collect subscribers.
 
-## MVP architecture
-- `backend/`: FastAPI service for safe website analysis and OpenAI-powered popup generation.
-- `frontend/`: Next.js app for URL input, generation, and popup preview.
+**Live demo:** https://ai-popup-builder-lake.vercel.app/
+*(The backend runs on a free plan, so the first request after idle time can take about a minute.)*
 
-## Requirements
-- Python 3.11+
-- Node.js 20+
-- OpenAI API key
+![Editor and live preview](docs/editor.png)
+
+## Features
+
+- Website analysis and brand analysis, then three popup concepts
+- Goals: grow a newsletter, promote an existing offer, or get leads
+- Editor with live preview, autosave, reset and duplicate
+- One-line embed script with delay and frequency limit
+- Subscriber storage, CSV export, welcome email and unsubscribe link
+- Warnings for claims the website text may not support
+
+## Architecture
+
+```mermaid
+flowchart LR
+  UI[Next.js on Vercel] --> API[FastAPI on Render]
+  API --> Reader[Website reader]
+  API --> Manager[LLM provider manager]
+  Manager --> Groq
+  Manager --> Gemini
+  Manager --> OpenAI
+  API --> DB[(Neon Postgres)]
+  API --> Mail[Brevo API]
+  Site[Any website] -- embed.js --> API
+```
+
+## Engineering decisions
+
+**Provider fallback.** Each provider has its own adapter. Output is validated with Pydantic inside the fallback loop, so a malformed response moves on like any other failure. Errors are classified: temporary ones get one retry, while exhausted quota or a bad key skips that provider for 10 minutes.
+
+**Claim checking.** A second model call lists each claim with a supporting quote. Code then checks the text itself, and adds rules for risky phrases such as "proven" or "zero waste". These are warnings for a human to review, not a guarantee.
+
+**Safety.** Private network addresses are blocked when fetching websites, each redirect is checked, public endpoints are rate limited, and popup text is never placed in outgoing email.
 
 ## Run locally
 
-### Backend
-```bash
-cd backend
+Backend (Python 3.12), from `backend/`:
+
+```powershell
 python -m venv .venv
-# Windows: .venv\\Scripts\\activate
-# macOS/Linux: source .venv/bin/activate
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-cp .env.example .env  # add OPENAI_API_KEY
 uvicorn app.main:app --reload --port 8000
 ```
 
-### Frontend
-```bash
-cd frontend
+Frontend, from `frontend/`:
+
+```powershell
 npm install
-cp .env.local.example .env.local
 npm run dev
 ```
 
-Open http://localhost:3000. The API runs at http://localhost:8000.
+### Environment variables (`backend/.env`)
 
-## Current scope
-Milestone 1 includes website context extraction and three structured popup concepts. The website fetcher only permits public HTTP/HTTPS destinations and rejects localhost/private network addresses. It is an MVP safeguard, not a substitute for production-grade egress controls and DNS-rebinding protection.
+| Name | Purpose |
+|---|---|
+| `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY` | At least one is required |
+| `BREVO_API_KEY`, `SENDER_EMAIL`, `PUBLIC_URL` | Welcome email (optional) |
+| `FRONTEND_ORIGIN` | Allowed frontend address |
+| `DATABASE_URL` | Postgres; set as a real environment variable. SQLite is used if unset |
+
+The frontend reads `NEXT_PUBLIC_API_URL`.
+
+### Tests
+
+```powershell
+pip install pytest
+python -m pytest tests -q
+```
+
+## Known limitations
+
+- No user accounts. The key that manages a published popup is stored in your browser.
+- Content loaded by JavaScript may not be read, and navigation and footer text are skipped.
+- Claim warnings can miss problems or flag true statements. Accuracy has not been measured yet.
+- Rate limits are held in memory and reset when the server restarts.
+- The website fetcher does not yet protect against DNS rebinding.
