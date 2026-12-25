@@ -29,6 +29,11 @@ app.add_middleware(
 )
 app.include_router(popups_router)
 
+GOALS = {
+    "newsletter": "Invite signups for updates or tips. Do not lead with an offer.",
+    "discount": "Feature only an offer shown in the evidence, with exact price and code.",
+    "lead_magnet": "Ask for an email for useful information. Never invent a guide or gift.",
+}
 
 @app.get("/health")
 async def health():
@@ -58,7 +63,7 @@ async def generate_popups(payload: GenerateRequest):
 
 Website evidence: {evidence}
 Brand analysis: {json.dumps(brand, ensure_ascii=False)}
-Goal: {payload.goal}
+Goal: {GOALS[payload.goal]}
 Audience hint: {payload.audience or 'infer cautiously from the evidence'}
 
 Maximum characters including spaces: name 50, headline 80, body 220, cta 32,
